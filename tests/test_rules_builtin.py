@@ -10,6 +10,30 @@ RULES = {r.id: r for r in load_rules()}
 
 CASES: list[tuple[str, str, str, str]] = [
     # (rule id, file name, matching line, non-matching line)
+    ("rsa-keygen", "Keys.scala", 'KeyPairGenerator.getInstance("RSA")', 'KeyPairGenerator.getInstance("ML-DSA")'),
+    ("rsa-keygen", "Keys.groovy", 'KeyPairGenerator.getInstance("RSA")', 'KeyPairGenerator.getInstance("ML-DSA")'),
+    ("ecdsa-keygen", "Keys.scala", 'KeyPairGenerator.getInstance("EC")', 'KeyPairGenerator.getInstance("ML-DSA")'),
+    ("ecdsa-keygen", "Keys.groovy", 'KeyPairGenerator.getInstance("EC")', 'KeyPairGenerator.getInstance("ML-DSA")'),
+    ("ecdh-dh-key-exchange", "Kex.scala", 'KeyAgreement.getInstance("ECDH")', 'KeyAgreement.getInstance("ML-KEM")'),
+    ("ecdh-dh-key-exchange", "Kex.groovy", 'KeyAgreement.getInstance("ECDH")', 'KeyAgreement.getInstance("ML-KEM")'),
+    ("jwt-rsa", "Auth.scala", "SignatureAlgorithm.RS256", "Algorithm::HS256"),
+    ("jwt-rsa", "Auth.groovy", "SignatureAlgorithm.RS256", "Algorithm::HS256"),
+    ("jwt-ecdsa", "Auth.scala", "SignatureAlgorithm.ES256", "Algorithm::HS256"),
+    ("jwt-ecdsa", "Auth.groovy", "SignatureAlgorithm.ES256", "Algorithm::HS256"),
+    ("tls-legacy-protocol", "Tls.scala", 'SSLContext.getInstance("TLSv1.2")', 'SSLContext.getInstance("TLSv1.3")'),
+    ("tls-legacy-protocol", "Tls.groovy", 'SSLContext.getInstance("TLSv1.2")', 'SSLContext.getInstance("TLSv1.3")'),
+    (
+        "token-long-lifetime",
+        "Token.scala",
+        "token.expiresAt = now.plus(Duration.ofDays(30))",
+        "token.expiresAt = now.plus(Duration.ofMinutes(15))",
+    ),
+    (
+        "token-long-lifetime",
+        "Token.groovy",
+        "token.expiresAt = now.plus(Duration.ofDays(30))",
+        "token.expiresAt = now.plus(Duration.ofMinutes(15))",
+    ),
     ("jwt-rsa", "auth.py", 'jwt.encode(p, key, algorithm="RS256")', 'algorithm="HS256"'),
     ("jwt-rsa", "Auth.java", "SignatureAlgorithm.RS256", "Algorithm::HS256"),
     ("jwt-rsa", "Auth.kt", "SignatureAlgorithm.RS256", "Algorithm::HS256"),
@@ -76,6 +100,24 @@ CASES: list[tuple[str, str, str, str]] = [
         "keys.cpp",
         "EVP_PKEY_CTX_new_id ( EVP_PKEY_EC, nullptr);",
         "EVP_PKEY_CTX_new_id(EVP_PKEY_ECX, nullptr);",
+    ),
+    (
+        "ecdh-dh-key-exchange",
+        "kex.rs",
+        "let secret = EphemeralSecret::random_from_rng(OsRng);",
+        "let secret = MlKem768::generate(&mut rng);",
+    ),
+    (
+        "ecdh-dh-key-exchange",
+        "kex.rs",
+        "let secret = p256::ecdh::EphemeralSecret::random(&mut OsRng);",
+        "let secret = CustomEphemeralSecret::random(&mut OsRng);",
+    ),
+    (
+        "ecdh-dh-key-exchange",
+        "kex.rs",
+        "let secret = agreement::EphemeralPrivateKey::generate(&agreement::X25519, &rng)?;",
+        "let secret = agreement::EphemeralPrivateKey::generate_custom(&rng)?;",
     ),
     ("ecdh-dh-key-exchange", "kex.rb", "dh = OpenSSL::PKey::DH.new(2048)", "OpenSSL::PKey::DSA.new(2048)"),
     (
@@ -382,6 +424,19 @@ CASES: list[tuple[str, str, str, str]] = [
     ("code-signing-tool", "release.sh", "apksigner sign --ks release.jks app.apk", "apksigner verify app.apk"),
     ("code-signing-tool", "app.gradle", "    signingConfigs {", "    buildTypes {"),
     (
+        "code-signing-tool",
+        "release.zsh",
+        "codesign -s DeveloperID dist/app.app",
+        "codesign --verify --deep dist/app.app",
+    ),
+    (
+        "code-signing-tool",
+        "release.sh",
+        "osslsigncode sign -pkcs12 signer.p12 -in app.exe -out signed.exe",
+        "osslsigncode verify signed.exe",
+    ),
+    ("code-signing-tool", "Justfile", "rpmsign --addsign dist/*.rpm", "rpm --checksig dist/*.rpm"),
+    (
         "tls-hybrid-not-first",
         "nginx.conf",
         "ssl_ecdh_curve X25519:X25519MLKEM768;",
@@ -427,6 +482,36 @@ CASES: list[tuple[str, str, str, str]] = [
         "auth.py",
         'jwt.encode({"sub": "1"}, key, algorithm="RS256")',
         'jwt.encode({"sub": "1", "exp": exp}, k)',
+    ),
+    (
+        "token-no-expiry",
+        "auth.rb",
+        'JWT.encode({ sub: "1" }, key, algorithm)',
+        'JWT.encode({ exp: expiry, sub: "1" }, key, algorithm)',
+    ),
+    (
+        "token-no-expiry",
+        "auth.rb",
+        'JWT.encode({ sub: "1", note: "exp" }, key, algorithm)',
+        'JWT.encode({ sub: "1", :exp => expiry }, key, algorithm)',
+    ),
+    (
+        "token-no-expiry",
+        "auth.rb",
+        'JWT.encode({ sub: "1", expiry_hint: 5 }, key, algorithm)',
+        'JWT.encode({ sub: "1", "exp" => expiry }, key, algorithm)',
+    ),
+    (
+        "token-no-expiry",
+        "auth.php",
+        """$token = JWT::encode(['sub' => '1'], $key, $algorithm);""",
+        """$token = JWT::encode(['exp' => $expiry, 'sub' => '1'], $key, $algorithm);""",
+    ),
+    (
+        "token-no-expiry",
+        "auth.php",
+        '$token = JWT::encode(["sub" => "exp"], $key, $algorithm);',
+        '$token = JWT::encode(["sub" => "1", "exp" => $expiry], $key, $algorithm);',
     ),
 ]
 

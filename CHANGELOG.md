@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.15.0](https://github.com/FarukValjevac/pq-readiness/compare/v1.14.0...v1.15.0) (2026-12-17)
+
+
+### Features
+
+* detect additional code signing tools ([#317](https://github.com/FarukValjevac/pq-readiness/issues/317)) ([61a4cbc](https://github.com/FarukValjevac/pq-readiness/commit/61a4cbc17b0dd3d8c9ed0de9611a8ef14f011196))
+* scan Scala and Groovy files with Java rules ([e0ec344](https://github.com/FarukValjevac/pq-readiness/commit/e0ec344ef895adefe5f4c42583eaff9a62596dfc))
+* scan Scala and Groovy files with the Java rules ([#316](https://github.com/FarukValjevac/pq-readiness/issues/316)) ([e0ec344](https://github.com/FarukValjevac/pq-readiness/commit/e0ec344ef895adefe5f4c42583eaff9a62596dfc))
+
+## [1.14.0](https://github.com/FarukValjevac/pq-readiness/compare/v1.13.3...v1.14.0) (2026-12-17)
+
+
+### Features
+
+* detect classical key exchange in Rust ([#307](https://github.com/FarukValjevac/pq-readiness/issues/307)) ([0a1216e](https://github.com/FarukValjevac/pq-readiness/commit/0a1216e3b4dac29cd6bb2f0c61aaf9b8b3e55ee6))
+* detect Ruby and PHP JWTs without an expiry ([#308](https://github.com/FarukValjevac/pq-readiness/issues/308)) ([e9c7f54](https://github.com/FarukValjevac/pq-readiness/commit/e9c7f5431a7fd8e6f465274782b1918547e5f1b2))
+
 ## [1.13.3](https://github.com/FarukValjevac/pq-readiness/compare/v1.13.2...v1.13.3) (2026-12-15)
 
 
