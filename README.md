@@ -177,7 +177,10 @@ Report written to reports/my-app-report.md
 5 finding(s) in code, 0 of 0 crypto librar(ies) need action
 ```
 
-Static TLS checks include Apache httpd and HAProxy configuration for legacy protocols and classical-only groups.
+Static TLS checks include Apache httpd and HAProxy configuration for legacy protocols and classical-only groups,
+and OpenSSL legacy protocol settings in C and C++ sources and headers. They also flag legacy
+protocol versions in Rust code using the openssl, native-tls and rustls crates, as well as PostgreSQL, MySQL,
+MariaDB and Envoy configuration.
 
 No findings is a good result: most application code doesn't use cryptography directly; TLS is usually handled by
 the hosting and the libraries.
@@ -248,7 +251,7 @@ The Action is listed on the [GitHub Marketplace](https://github.com/marketplace/
 <!-- x-release-please-start-version -->
 ```yaml
 - uses: actions/checkout@v4
-- uses: FarukValjevac/pq-readiness@v1.15.0
+- uses: FarukValjevac/pq-readiness@v1.15.1
   with:
     path: .
     baseline: .pq-readiness-baseline.json   # optional: only new findings fail
