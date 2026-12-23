@@ -74,7 +74,9 @@ To see both tools' results on one timeline, run pq-readiness and stackexpiry on 
 pq-readiness domain www.example.com api.example.com
 ```
 
-The result is printed and saved as `reports/domains-report.md`.
+The result is printed and saved as `reports/domains-report.md`. In an interactive terminal, verdicts have colors
+and symbols, and checking multiple domains ends with a summary by verdict. Use `--no-color` or `NO_COLOR` to
+turn off the colors and symbols; redirected output is unchanged.
 
 For many domains, list them in a file, one per line (`host` or `host:port`; blank lines and `#` comments are
 ignored), and check them all in one run with one combined report. Several handshakes run at the same time:
@@ -180,7 +182,8 @@ Report written to reports/my-app-report.md
 Static TLS checks include Apache httpd and HAProxy configuration for legacy protocols and classical-only groups,
 and OpenSSL legacy protocol settings in C and C++ sources and headers. They also flag legacy
 protocol versions in Rust code using the openssl, native-tls and rustls crates, as well as PostgreSQL, MySQL,
-MariaDB and Envoy configuration.
+MariaDB and Envoy configuration. The code scan also flags classical OpenSSL ECDH, DH, X25519 and X448 key-exchange
+settings in C and C++ sources and headers.
 
 No findings is a good result: most application code doesn't use cryptography directly; TLS is usually handled by
 the hosting and the libraries.
@@ -251,7 +254,7 @@ The Action is listed on the [GitHub Marketplace](https://github.com/marketplace/
 <!-- x-release-please-start-version -->
 ```yaml
 - uses: actions/checkout@v4
-- uses: FarukValjevac/pq-readiness@v1.15.1
+- uses: FarukValjevac/pq-readiness@v1.16.0
   with:
     path: .
     baseline: .pq-readiness-baseline.json   # optional: only new findings fail
