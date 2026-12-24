@@ -11,7 +11,7 @@ import json
 import sys
 from collections import Counter
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import date
 from pathlib import Path
 from unicodedata import category, east_asian_width
@@ -22,6 +22,7 @@ from .deadlines import upcoming_for_algorithm, upcoming_for_key
 from .keys import LEAK_FIX, find_keys
 from .libraries import find_libraries
 from .output import ENV_FOLDER, target
+from .progress import INTERVAL, Progress, show_progress
 from .report import Assessment, Verdict, assess, failed, render_markdown, render_repo_markdown, render_terminal, worst
 from .rules import load_rules
 from .runtimes import find_runtimes
@@ -105,8 +106,11 @@ def _outputs(command: argparse.ArgumentParser) -> None:
 PARALLEL_PROBES = 8
 
 
-def assess_domains(hosts: Sequence[str], horizon: int = 365) -> list[Assessment]:
-    """One assessment per host, in the given order; a few handshakes run at the same time."""
+def assess_domains(hosts: Sequence[str], horizon: int = 365, progress: Progress | None = None) -> list[Assessment]:
+    """One assessment per host, in the given order; a few handshakes run at the same time.
+
+    With several hosts, `progress` gets the number done and the total, at the start and every INTERVAL.
+    """
 
     def one(host: str) -> Assessment:
         try:
@@ -115,7 +119,19 @@ def assess_domains(hosts: Sequence[str], horizon: int = 365) -> list[Assessment]
             return failed(host, str(error))
 
     with ThreadPoolExecutor(max_workers=max(1, min(PARALLEL_PROBES, len(hosts)))) as pool:
-        return list(pool.map(one, hosts))
+        futures = [pool.submit(one, host) for host in hosts]
+        try:
+            if progress and len(hosts) > 1:
+                progress(0, len(hosts))
+                pending = set(futures)
+                while pending:
+                    done, pending = wait(pending, timeout=INTERVAL, return_when=FIRST_EXCEPTION)
+                    for future in done:
+                        future.result()  # an unexpected error stops the run at once
+                    progress(len(hosts) - len(pending), len(hosts))
+            return [future.result() for future in futures]
+        finally:
+            pool.shutdown(cancel_futures=True)  # after an error or Ctrl-C, start no more handshakes
 
 
 def read_hosts(path: Path) -> list[str]:
@@ -145,7 +161,8 @@ def check_domains(args: argparse.Namespace) -> int:
     if not hosts:
         print("give at least one HOST or --hosts-file FILE", file=sys.stderr)
         return 2
-    assessments = assess_domains(hosts, args.horizon)
+    with show_progress("checking {}/{} domains") as progress:
+        assessments = assess_domains(hosts, args.horizon, progress)
     print(render_terminal(assessments), end="")
     write(target(args.out, args.markdown, "domains-report.md"), render_markdown(assessments), "Report")
     if args.cbom is not None:
@@ -215,7 +232,18 @@ def check_repo(args: argparse.Namespace) -> int:
     if not path.is_dir():
         print(f"{path} is not a folder", file=sys.stderr)
         return 2
-    findings = rank(scan(path, load_rules(args.rules), args.exclude))
+    try:
+        accepted = baseline.read(known) if known else set()
+    except (OSError, ValueError) as error:
+        print(f"cannot read baseline {known}: {error}".splitlines()[0], file=sys.stderr)
+        return 2
+    try:
+        rules = load_rules(args.rules)
+    except (OSError, ValueError) as error:
+        print(f"cannot load rules: {error}".splitlines()[0], file=sys.stderr)
+        return 2
+    with show_progress("scanning {}/{} files") as progress:
+        findings = rank(scan(path, rules, args.exclude, progress))
     section = ""
     for f in findings:
         if f.rule.category != section:
@@ -322,6 +350,8 @@ def check_repo(args: argparse.Namespace) -> int:
             print(
                 f"Migration plan failed: {error}. Is the model endpoint running? See PQ_LLM_BASE_URL.", file=sys.stderr
             )
+        except plan.AnswerError as error:
+            print(f"Migration plan failed: {error}. Check PQ_LLM_BASE_URL and PQ_LLM_MODEL.", file=sys.stderr)
     if write_baseline:
         baseline.write(write_baseline, findings, libraries, keys, runtimes)
         count = len(findings) + len(action) + len(leaks) + len(old)
@@ -329,7 +359,6 @@ def check_repo(args: argparse.Namespace) -> int:
         print(f"Baseline with {count} item(s) written to {write_baseline}")
         return 0
     if known:
-        accepted = baseline.read(known)
         new = [f for f in findings if baseline.fingerprint(f) not in accepted]
         new_libs = [lib for lib in action if baseline.fingerprint(lib) not in accepted]
         new_keys = [k for k in leaks if baseline.fingerprint(k) not in accepted]

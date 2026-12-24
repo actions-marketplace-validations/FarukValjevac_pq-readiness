@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.17.1](https://github.com/FarukValjevac/pq-readiness/compare/v1.17.0...v1.17.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* find npm libraries installed under an alias ([#357](https://github.com/FarukValjevac/pq-readiness/issues/357)) ([499c675](https://github.com/FarukValjevac/pq-readiness/commit/499c675990e04e2e32f05c3a6ffe07c539e7293a))
+* recognize pinned requirements with extras ([#344](https://github.com/FarukValjevac/pq-readiness/issues/344)) ([8c30326](https://github.com/FarukValjevac/pq-readiness/commit/8c30326fc5f16f38f3be1e001e16ea3ce43d8bb8))
+* report a JWK with an unusable name as unreadable ([#356](https://github.com/FarukValjevac/pq-readiness/issues/356)) ([2368000](https://github.com/FarukValjevac/pq-readiness/commit/2368000a4cc80e44e7f47655745317ef08158b19))
+
+## [1.17.0](https://github.com/FarukValjevac/pq-readiness/compare/v1.16.1...v1.17.0) (2026-12-24)
+
+
+### Features
+
+* show scan progress in the terminal ([#353](https://github.com/FarukValjevac/pq-readiness/issues/353)) ([1eb5142](https://github.com/FarukValjevac/pq-readiness/commit/1eb51420fb8b298b8690bc1435e4e38159b84954))
+
+
+### Bug Fixes
+
+* keep the run going on an unexpected plan answer ([#352](https://github.com/FarukValjevac/pq-readiness/issues/352)) ([6f91648](https://github.com/FarukValjevac/pq-readiness/commit/6f9164881081d387705e4839b65b2ff05cda39f5))
+* report a malformed JWK as unreadable ([#350](https://github.com/FarukValjevac/pq-readiness/issues/350)) ([613ef88](https://github.com/FarukValjevac/pq-readiness/commit/613ef8862dd0582a5e30785f330038adb2139e9f))
+
+## [1.16.1](https://github.com/FarukValjevac/pq-readiness/compare/v1.16.0...v1.16.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* detect npm workspace and v1 lockfile dependencies ([#341](https://github.com/FarukValjevac/pq-readiness/issues/341)) ([625cafe](https://github.com/FarukValjevac/pq-readiness/commit/625cafe2030c8a9681de3c0902d9de7ebeafc357))
+* keep domain scan running after invalid hostnames ([#342](https://github.com/FarukValjevac/pq-readiness/issues/342)) ([57e0a58](https://github.com/FarukValjevac/pq-readiness/commit/57e0a58668c5aaa5ef8f4f0be0e051de41c39e36))
+* return usage errors for invalid baseline and rules files ([#343](https://github.com/FarukValjevac/pq-readiness/issues/343)) ([bd3cf1f](https://github.com/FarukValjevac/pq-readiness/commit/bd3cf1f498ad9836a5d8889f8458cdcab098a865))
+
+
+### Documentation
+
+* let an agent merge the reviewed release pull request ([#346](https://github.com/FarukValjevac/pq-readiness/issues/346)) ([dc96fd0](https://github.com/FarukValjevac/pq-readiness/commit/dc96fd08c1b89b089fa5841cc7387bc9ac022a72))
+
 ## [1.16.0](https://github.com/FarukValjevac/pq-readiness/compare/v1.15.1...v1.16.0) (2026-12-22)
 
 

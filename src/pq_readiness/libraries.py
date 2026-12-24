@@ -106,9 +106,14 @@ def _packages(path: Path) -> Iterator[tuple[str, str, str]]:
     """(ecosystem, name, version) from one lockfile."""
     name, text = path.name, path.read_text(errors="replace")
     if name == "package-lock.json":
-        for key, info in json.loads(text).get("packages", {}).items():
-            if key.startswith("node_modules/") and isinstance(info, dict) and "version" in info:
-                yield "npm", key.rsplit("node_modules/", 1)[1], str(info["version"])
+        data = json.loads(text)
+        if "packages" in data:
+            for key, info in data["packages"].items():
+                _, separator, package = ("/" + key).rpartition("/node_modules/")
+                if separator and package and isinstance(info, dict) and "version" in info:
+                    yield "npm", str(info.get("name") or package), str(info["version"])  # `name`: an alias's package
+        else:
+            yield from _npm_dependencies(data.get("dependencies", {}))
     elif name in ("uv.lock", "poetry.lock"):
         for package in tomllib.loads(text).get("package", []):
             yield "pypi", str(package.get("name", "")), str(package.get("version", ""))
@@ -119,7 +124,8 @@ def _packages(path: Path) -> Iterator[tuple[str, str, str]]:
                 version = info.get("version")
                 yield "pypi", package, version.removeprefix("==") if isinstance(version, str) else "?"
     elif re.fullmatch(r"requirements.*\.txt", name):
-        for match in re.finditer(r"^\s*([A-Za-z0-9_.\-]+)\s*==\s*([^\s;#]+)", text, re.M):
+        extras = r"(?:\[[ \t]*[A-Za-z0-9_.\-]+(?:[ \t]*,[ \t]*[A-Za-z0-9_.\-]+)*[ \t]*\][ \t]*)?"
+        for match in re.finditer(r"^[ \t]*([A-Za-z0-9_.\-]+)[ \t]*" + extras + r"==[ \t]*([^\s;#]+)", text, re.M):
             yield "pypi", match[1], match[2]
     elif name == "pom.xml":
         for dep in re.findall(r"<dependency>(.*?)</dependency>", text, re.S):
@@ -167,6 +173,16 @@ def _packages(path: Path) -> Iterator[tuple[str, str, str]]:
             yield "maven", f"{match[1]}:{match[2]}", match[3]
 
 
+def _npm_dependencies(dependencies: dict[str, Any]) -> Iterator[tuple[str, str, str]]:
+    """npm v1 lockfiles store resolved packages in a nested dependency tree."""
+    for name, info in dependencies.items():
+        if isinstance(info, dict):
+            if "version" in info:
+                version = str(info["version"])
+                yield "npm", *(_alias(version) or (name, version))
+            yield from _npm_dependencies(info.get("dependencies", {}))
+
+
 def _go_mod(text: str) -> Iterator[tuple[str, str, str]]:
     """Modules from `require` lines and blocks; replace and exclude directives are ignored."""
     block = False
@@ -193,6 +209,12 @@ def _split_spec(spec: str) -> tuple[str, str]:
     return (spec[:at], spec[at + 1 :]) if at > 0 else (spec, "")
 
 
+def _alias(spec: str) -> tuple[str, str] | None:
+    """The package an npm alias points to: `npm:name@1.2.3` → (name, 1.2.3); None without `npm:` or a version."""
+    name, version = _split_spec(spec.removeprefix("npm:"))
+    return (name, version) if spec.startswith("npm:") and version else None
+
+
 def _pnpm(text: str) -> Iterator[tuple[str, str, str]]:
     packages = (yaml.safe_load(text) or {}).get("packages") or {}
     for key in packages:
@@ -208,10 +230,14 @@ def _yarn(text: str) -> Iterator[tuple[str, str, str]]:
     """Yarn v1 (`version "1.2.3"`) and Berry (`version: 1.2.3`) lockfiles."""
     for header, body in re.findall(r'^("?[^\s#][^\n]*):\n((?:[ \t]+[^\n]*\n?)+)', text, re.M):
         first = header.split(",")[0].strip().strip('"')
-        version = re.search(r'^\s+version:?\s+"?([^"\s]+)"?', body, re.M)
-        name, _ = _split_spec(first)
+        version = re.search(r'^\s+version(:?)\s+"?([^"\s]+)"?', body, re.M)
+        name, wanted = _split_spec(first)
+        if alias := _alias(wanted):
+            name = alias[0]
+        elif version and not version[1] and wanted.startswith("npm:"):
+            name = wanted.removeprefix("npm:")  # v1 alias without a range; in Berry `npm:latest` is a tag
         if version and name and not name.startswith("__"):
-            yield "npm", name, version[1]
+            yield "npm", name, version[2]
 
 
 def _bun(text: str) -> Iterator[tuple[str, str, str]]:
@@ -234,8 +260,8 @@ def find_libraries(root: Path, exclude: Sequence[str] = ()) -> list[Library]:
     for path in files(root, exclude=exclude):
         try:
             packages = list(_packages(path))
-        except ValueError, tomllib.TOMLDecodeError, yaml.YAMLError, AttributeError:
-            continue  # not a lockfile we can read; the rest of the scan continues
+        except ValueError, tomllib.TOMLDecodeError, yaml.YAMLError, AttributeError, TypeError, RecursionError:
+            continue  # not a lockfile we can read, or nested too deeply; the rest of the scan continues
         for ecosystem, name, version in packages:
             info = catalogue.get(ecosystem, {}).get(name.lower())
             if not info:

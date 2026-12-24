@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -134,6 +135,175 @@ def test_go_sum_is_read_only_without_go_mod(tmp_path: Path) -> None:
     assert list(_packages(tmp_path / "go.sum")) == [("golang", "golang.org/x/crypto", "v0.31.0")]
     (tmp_path / "go.mod").write_text("module m\n")
     assert list(_packages(tmp_path / "go.sum")) == []
+
+
+def test_requirements_extras_and_plain_pins(tmp_path: Path) -> None:
+    requirements = tmp_path / "requirements-dev.txt"
+    requirements.write_text(
+        "cryptography[ssh]==40.0.0\n"
+        "name[a,b]==1.0\n"
+        "  PyJWT [ crypto, another_extra ] == 2.8.0 ; python_version >= '3.12'\n"
+        "rsa==4.9 # unchanged plain pin\n"
+        "ignored[extra]>=1.0\n"
+        "# commented[extra]==1.0\n"
+        "malformed[one,]==1.0\n"
+        "unclosed[one==1.0\n"
+        "broken[one,\nother]==1.0\n"
+    )
+    assert list(_packages(requirements)) == [
+        ("pypi", "cryptography", "40.0.0"),
+        ("pypi", "name", "1.0"),
+        ("pypi", "PyJWT", "2.8.0"),
+        ("pypi", "rsa", "4.9"),
+    ]
+    assert {(lib.name, lib.version, lib.file) for lib in find_libraries(tmp_path)} == {
+        ("cryptography", "40.0.0", "requirements-dev.txt"),
+        ("PyJWT", "2.8.0", "requirements-dev.txt"),
+        ("rsa", "4.9", "requirements-dev.txt"),
+    }
+
+
+def test_npm_workspace_and_nested_packages(tmp_path: Path) -> None:
+    lockfile = tmp_path / "package-lock.json"
+    lockfile.write_text(
+        json.dumps(
+            {
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {"version": "1.0.0"},
+                    "packages/api": {"version": "1.0.0"},
+                    "node_modules/api": {"resolved": "packages/api", "link": True},
+                    "packages/api/node_modules/jsonwebtoken": {"version": "9.0.0"},
+                    "node_modules/app/node_modules/@noble/post-quantum": {"version": "0.4.0"},
+                    "fake_node_modules/jose": {"version": "6.1.0"},
+                },
+            }
+        )
+    )
+    assert list(_packages(lockfile)) == [
+        ("npm", "jsonwebtoken", "9.0.0"),
+        ("npm", "@noble/post-quantum", "0.4.0"),
+    ]
+    assert {(lib.name, lib.version) for lib in find_libraries(tmp_path)} == {
+        ("jsonwebtoken", "9.0.0"),
+        ("@noble/post-quantum", "0.4.0"),
+    }
+
+
+def test_npm_v1_nested_dependencies(tmp_path: Path) -> None:
+    lockfile = tmp_path / "package-lock.json"
+    lockfile.write_text(
+        json.dumps(
+            {
+                "lockfileVersion": 1,
+                "dependencies": {
+                    "jsonwebtoken": {"version": "9.0.0"},
+                    "app": {
+                        "version": "1.0.0",
+                        "dependencies": {
+                            "jose": {
+                                "version": "5.9.6",
+                                "dependencies": {
+                                    "@noble/post-quantum": {"version": "0.4.0"},
+                                },
+                            },
+                            "metadata": {},
+                        },
+                    },
+                },
+            }
+        )
+    )
+    assert list(_packages(lockfile)) == [
+        ("npm", "jsonwebtoken", "9.0.0"),
+        ("npm", "app", "1.0.0"),
+        ("npm", "jose", "5.9.6"),
+        ("npm", "@noble/post-quantum", "0.4.0"),
+    ]
+    assert {(lib.name, lib.version) for lib in find_libraries(tmp_path)} == {
+        ("jsonwebtoken", "9.0.0"),
+        ("jose", "5.9.6"),
+        ("@noble/post-quantum", "0.4.0"),
+    }
+
+
+def test_npm_v2_does_not_read_both_representations(tmp_path: Path) -> None:
+    lockfile = tmp_path / "package-lock.json"
+    lockfile.write_text(
+        json.dumps(
+            {
+                "lockfileVersion": 2,
+                "packages": {"node_modules/jsonwebtoken": {"version": "9.0.0"}},
+                "dependencies": {"jsonwebtoken": {"version": "9.0.0"}},
+            }
+        )
+    )
+    assert list(_packages(lockfile)) == [("npm", "jsonwebtoken", "9.0.0")]
+    [lib] = find_libraries(tmp_path)
+    assert (lib.name, lib.version) == ("jsonwebtoken", "9.0.0")
+
+
+def test_npm_aliases_are_reported_under_the_real_name(tmp_path: Path) -> None:
+    lockfile = tmp_path / "package-lock.json"
+    packages = {
+        "node_modules/jwt-old": {"name": "jsonwebtoken", "version": "9.0.0"},
+        "node_modules/app/node_modules/@my/pq": {"name": "@noble/post-quantum", "version": "0.4.0"},
+        "node_modules/jose": {"name": "is-odd", "version": "3.0.1"},
+    }
+    lockfile.write_text(json.dumps({"lockfileVersion": 3, "packages": packages}))
+    expected = [("npm", "jsonwebtoken", "9.0.0"), ("npm", "@noble/post-quantum", "0.4.0"), ("npm", "is-odd", "3.0.1")]
+    assert list(_packages(lockfile)) == expected
+    assert {lib.name for lib in find_libraries(tmp_path)} == {"jsonwebtoken", "@noble/post-quantum"}
+
+
+def test_npm_v1_aliases_are_reported_under_the_real_name(tmp_path: Path) -> None:
+    lockfile = tmp_path / "package-lock.json"
+    nested = {"@my/pq": {"version": "npm:@noble/post-quantum@0.4.0"}}
+    dependencies = {
+        "jwt-old": {"version": "npm:jsonwebtoken@9.0.0", "dependencies": nested},
+        "jose": {"version": "npm:is-odd@3.0.1"},
+    }
+    lockfile.write_text(json.dumps({"lockfileVersion": 1, "dependencies": dependencies}))
+    expected = [("npm", "jsonwebtoken", "9.0.0"), ("npm", "@noble/post-quantum", "0.4.0"), ("npm", "is-odd", "3.0.1")]
+    assert list(_packages(lockfile)) == expected
+    assert {lib.name for lib in find_libraries(tmp_path)} == {"jsonwebtoken", "@noble/post-quantum"}
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ('jwt-old@npm:jsonwebtoken@^9.0.0:\n  version "9.0.3"\n', ("jsonwebtoken", "9.0.3")),
+        ('"@my/pq@npm:@noble/post-quantum@0.4.0":\n  version "0.4.0"\n', ("@noble/post-quantum", "0.4.0")),
+        ('"jose@npm:is-odd@3.0.1":\n  version "3.0.1"\n', ("is-odd", "3.0.1")),
+        # Yarn v1 allows an alias without a range
+        ('"jwt-old@npm:jsonwebtoken":\n  version "9.0.3"\n', ("jsonwebtoken", "9.0.3")),
+        ('"@my/pq@npm:@noble/post-quantum":\n  version "0.4.0"\n', ("@noble/post-quantum", "0.4.0")),
+        # Berry
+        ('"jwt-old@npm:jsonwebtoken@^9.0.0":\n  version: 9.0.3\n', ("jsonwebtoken", "9.0.3")),
+        ('"@my/pq@npm:@noble/post-quantum@0.4.0":\n  version: 0.4.0\n', ("@noble/post-quantum", "0.4.0")),
+        ('"jose@npm:is-odd@3.0.1":\n  version: 3.0.1\n', ("is-odd", "3.0.1")),
+        # no aliases: Berry writes `npm:` before every range or tag
+        ('"jose@npm:^5.0.0":\n  version: 5.9.6\n', ("jose", "5.9.6")),
+        ('"jose@npm:latest":\n  version: 6.1.0\n', ("jose", "6.1.0")),
+    ],
+)
+def test_yarn_aliases_are_reported_under_the_real_name(tmp_path: Path, entry: str, expected: tuple[str, str]) -> None:
+    (tmp_path / "yarn.lock").write_text(entry)
+    assert list(_packages(tmp_path / "yarn.lock")) == [("npm", *expected)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"packages": ' + "[" * 200_000 + "]" * 200_000 + "}",
+        '{"dependencies": ' + '{"a": {"version": "1.0.0", "dependencies": ' * 3_000 + "{}" + "}}" * 3_000 + "}",
+    ],
+    ids=["json", "v1 dependency tree"],
+)
+def test_too_deeply_nested_lockfile_is_skipped(tmp_path: Path, text: str) -> None:
+    (tmp_path / "package-lock.json").write_text(text)
+    (tmp_path / "requirements.txt").write_text("pyjwt==2.8.0\n")
+    assert [lib.name for lib in find_libraries(tmp_path)] == ["pyjwt"]
 
 
 def test_broken_lockfiles_are_skipped(tmp_path: Path) -> None:

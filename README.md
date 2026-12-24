@@ -59,7 +59,7 @@ pq-readiness repo ~/my-project --cbom --sarif     # also a CycloneDX CBOM and al
 pq-readiness repo . --json                        # every result as JSON, for stackexpiry's joint report
 pq-readiness repo . --baseline baseline.json      # fail only on findings that are not in the baseline
 pq-readiness repo . --plan                        # also a migration plan from an LLM (optional)
-pq-readiness repo . --no-color                    # no colors or symbols (NO_COLOR does the same; pipes are always plain)
+pq-readiness repo . --no-color                    # no colors, symbols or progress (NO_COLOR does the same; pipes are always plain)
 pq-readiness --help                               # all commands; pq-readiness repo --help for the flags
 pq-readiness --version                            # the installed version
 ```
@@ -78,8 +78,13 @@ The result is printed and saved as `reports/domains-report.md`. In an interactiv
 and symbols, and checking multiple domains ends with a summary by verdict. Use `--no-color` or `NO_COLOR` to
 turn off the colors and symbols; redirected output is unchanged.
 
+While several domains are checked or a codebase is scanned, a progress line such as `scanning 120/480 files` shows on
+stderr and disappears before the results. It appears only when stderr is a terminal, and `--no-color` or `NO_COLOR`
+turns it off too.
+
 For many domains, list them in a file, one per line (`host` or `host:port`; blank lines and `#` comments are
-ignored), and check them all in one run with one combined report. Several handshakes run at the same time:
+ignored), and check them all in one run with one combined report. An invalid host is reported as an error without
+stopping the other checks. Several handshakes run at the same time:
 
 ```sh
 pq-readiness domain --hosts-file domains.txt --json
@@ -133,8 +138,9 @@ pq-readiness repo ~/code/my-app
 
 The result is printed and saved as `reports/my-app-report.md`: findings grouped by urgency (key exchange, long-lived
 keys, certificates, signatures, protocol settings), each with its fix, plus the crypto libraries from the lockfiles
-(`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock` (Bun), `uv.lock`, `poetry.lock`,
-`Pipfile.lock` (Pipenv), `requirements*.txt`, `pom.xml`,
+(`package-lock.json` (v1 dependency trees and workspace packages included), `pnpm-lock.yaml`, `yarn.lock`,
+`bun.lock` (Bun), `uv.lock`, `poetry.lock`,
+`Pipfile.lock` (Pipenv), `requirements*.txt` (pinned requirements with or without extras), `pom.xml`,
 `gradle.lockfile`, `packages.lock.json`, `go.mod`, `Cargo.lock`, `composer.lock`, `Gemfile.lock`) and an
 inventory of the keys and certificates stored in the repository (PEM, DER, OpenSSH, JWK): kind, algorithm, size or
 curve, expiry and the deadlines that apply. Only the type of a key is reported, never its content; a private key is
@@ -254,7 +260,7 @@ The Action is listed on the [GitHub Marketplace](https://github.com/marketplace/
 <!-- x-release-please-start-version -->
 ```yaml
 - uses: actions/checkout@v4
-- uses: FarukValjevac/pq-readiness@v1.16.0
+- uses: FarukValjevac/pq-readiness@v1.17.1
   with:
     path: .
     baseline: .pq-readiness-baseline.json   # optional: only new findings fail
@@ -270,7 +276,7 @@ The Action is listed on the [GitHub Marketplace](https://github.com/marketplace/
 | --- | --- | --- |
 | 0 | all domains ready | nothing needs action (or nothing new compared with the baseline) |
 | 1 | a domain needs action, is partly ready or not ready | findings, libraries, runtimes or a private key in the repository need action |
-| 2 | wrong usage | wrong usage |
+| 2 | wrong usage | wrong usage, including a missing or invalid baseline or rules file |
 | 3 | a domain could not be checked | |
 
 ## Limits
